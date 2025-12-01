@@ -1,0 +1,255 @@
+{
+  "name": "mngti-next-admin",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "14.2.5",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "firebase-admin": "^12.3.0",
+    "firebase": "^10.13.0",
+    "tailwindcss": "^3.4.0",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47"
+  }
+}
+import type { Metadata } from "next";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "MNGTI - Kenya's #1 Phone Store",
+  description: "Brand new & ex-UK phones at the best prices",
+};
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="en">
+      <body className="bg-white text-gray-900 min-h-screen">{children}</body>
+    </html>
+  );
+}
+import PhoneCard from "@/components/PhoneCard";
+import { getPhones } from "@/lib/firebase";
+
+export const revalidate = 10;
+
+export default async function Home() {
+  const phones = await getPhones();
+
+  return (
+    <main className="max-w-7xl mx-auto px-6 py-12">
+      <h1 className="text-5xl font-black text-center mb-12">MNGTI Phones Kenya</h1>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-10">
+        {phones.map((phone: any) => (
+          <PhoneCard key={phone.id} phone={phone} />
+        ))}
+      </div>
+      <div className="text-center mt-16">
+        <a
+          href="https://wa.me/254799300556"
+          className="bg-green-600 text-white py-6 px-12 rounded-full text-2xl font-bold inline-block"
+        >
+          Order on WhatsApp → +254 799 300 556
+        </a>
+      </div>
+    </main>
+  );
+}
+export default function PhoneCard({ phone }: { phone: any }) {
+  return (
+    <div className="bg-white rounded-3xl shadow-xl overflow-hidden hover:shadow-2xl transition">
+      <img src={phone.image || "/placeholder.jpg"} alt={phone.name} className="w-full h-80 object-cover" />
+      <div className="p-6 text-center">
+        <h3 className="text-xl font-bold">{phone.name}</h3>
+        <p className="text-gray-600 text-sm">{phone.desc}</p>
+        <p className="text-3xl font-black my-4">KSh {phone.price.toLocaleString()}</p>
+        {phone.stock > 0 ? (
+          <span className="bg-green-600 text-white px-6 py-2 rounded-full">In Stock ({phone.stock})</span>
+        ) : (
+          <span className="bg-red-600 text-white px-6 py-2 rounded-full">Sold Out</span>
+        )}
+        <a
+          href={`https://wa.me/254799300556?text=Hi! I want the ${encodeURIComponent(phone.name)}`}
+          className="block mt-4 bg-black text-white py-3 rounded-xl font-bold"
+        >
+          Order Now
+        </a>
+      </div>
+    </div>
+  );
+}
+import { initializeApp } from "firebase/app";
+import { getFirestore } from "firebase/firestore";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDUMMY", // we use Firebase Admin on backend only
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+};
+
+const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app);
+
+export async function getPhones() {
+  const res = await fetch(`${process.env.NEXT_PUBLIC_VERCEL_URL || "http://localhost:3000"}/api/phones`, { next: { revalidate: 10 } });
+  return await res.json();
+}
+'use client';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+
+export default function AdminLogin() {
+  const [password, setPassword] = useState('');
+  const router = useRouter();
+
+  const login = () => {
+    if (password === process.env.NEXT_PUBLIC_ADMIN_PASSWORD) {
+      localStorage.setItem('admin-auth', 'true');
+      router.push('/admin/dashboard');
+    } else {
+      alert('Wrong password');
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-100">
+      <div className="bg-white p-10 rounded-2xl shadow-xl w-full max-w-md">
+        <h2 className="text-3xl font-black text-center mb-8">MNGTI Admin Login</h2>
+        <input
+          type="password"
+          placeholder="Enter admin password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className="w-full p-4 border rounded-xl text-lg mb-6"
+        />
+        <button
+          onClick={login}
+          className="w-full bg-black text-white py-4 rounded-xl font-bold text-xl"
+        >
+          Login
+        </button>
+      </div>
+    </div>
+  );
+}
+'use client';
+import { useState, useEffect } from 'react';
+
+export default function AdminDashboard() {
+  const [phones, setPhones] = useState([]);
+  const [name, setName] = useState('');
+  const [desc, setDesc] = useState('');
+  const [price, setPrice] = useState('');
+  const [stock, setStock] = useState('');
+  const [image, setImage] = useState('');
+
+  useEffect(() => {
+    if (localStorage.getItem('admin-auth') !== 'true') {
+      window.location.href = '/admin';
+    }
+    fetch('/api/phones').then(r => r.json()).then(setPhones);
+  }, []);
+
+  const addPhone = async () => {
+    await fetch('/api/phones', {
+      method: 'POST',
+      body: JSON.stringify({ name, desc, price: Number(price), stock: Number(stock), image }),
+      headers: { 'Content-Type': 'application/json' }
+    });
+    setName(''); setDesc(''); setPrice(''); setStock(''); setImage('');
+    location.reload();
+  };
+
+  const deletePhone = async (id: string) => {
+    await fetch(`/api/phones/${id}`, { method: 'DELETE' });
+    setPhones(phones.filter(p => p.id !== id));
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-100 p-6">
+      <div className="max-w-6xl mx-auto">
+        <h1 className="text-4xl font-black mb-8">MNGTI Admin Dashboard</h1>
+
+        {/* Add New Phone Form */}
+        <div className="bg-white rounded-2xl shadow-xl p-8 mb-12">
+          <h2 className="text-2xl font-bold mb-6">Add New Phone</h2>
+          <div className="grid md:grid-cols-2 gap-6">
+            <input placeholder="Phone Name" value={name} onChange={e => setName(e.target.value)} className="p-4 border rounded-xl" />
+            <input placeholder="Description" value={desc} onChange={e => setDesc(e.target.value)} className="p-4 border rounded-xl" />
+            <input placeholder="Price (e.g. 135000)" value={price} onChange={e => setPrice(e.target.value)} className="p-4 border rounded-xl" />
+            <input placeholder="Stock" value={stock} onChange={e => setStock(e.target.value)} className="p-4 border rounded-xl" />
+            <input placeholder="Image URL (Imgur, etc.)" value={image} onChange={e => setImage(e.target.value)} className="md:col-span-2 p-4 border rounded-xl" />
+          </div>
+          <button onClick={addPhone} className="mt-6 bg-green-600 text-white py-4 px-12 rounded-xl font-bold text-xl">
+            Add Phone
+          </button>
+        </div>
+
+        {/* Phone List */}
+        <div className="grid md:grid-cols-3 gap-8">
+          {phones.map((phone: any) => (
+            <div key={phone.id} className="bg-white rounded-2xl shadow-xl overflow-hidden">
+              <img src={phone.image || "/placeholder.jpg"} alt="" className="w-full h-64 object-cover" />
+              <div className="p-6">
+                <h3 className="text-xl font-bold">{phone.name}</h3>
+                <p className="text-2xl font-black my-2">KSh {phone.price.toLocaleString()}</p>
+                <p className="text-sm text-gray-600">{phone.desc}</p>
+                <p className="text-sm mt-2">Stock: {phone.stock}</p>
+                <button onClick={() => deletePhone(phone.id)} className="mt-4 bg-red-600 text-white w-full py-3 rounded-xl font-bold">
+                  Delete
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+import { readFileSync, writeFileSync } from 'fs';
+import { join } from 'path';
+
+const filePath = join(process.cwd(), 'data', 'phones.json');
+
+export async function GET() {
+  const data = JSON.parse(readFileSync(filePath, 'utf-8'));
+  return Response.json(data);
+}
+
+export async function POST(req: Request) {
+  const newPhone = await req.json();
+  const data = JSON.parse(readFileSync(filePath, 'utf-8'));
+  newPhone.id = Date.now().toString();
+  data.push(newPhone);
+  writeFileSync(filePath, JSON.stringify(data, null, 2));
+  return Response.json(newPhone);
+}
+import { readFileSync, writeFileSync } from 'fs';
+import { join } from 'path';
+
+const filePath = join(process.cwd(), 'data', 'phones.json');
+
+export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+  const data = JSON.parse(readFileSync(filePath, 'utf-8'));
+  const filtered = data.filter(p => p.id !== params.id);
+  writeFileSync(filePath, JSON.stringify(filtered, null, 2));
+  return Response.json({ success: true });
+}
+[
+  {
+    "id": "1",
+    "name": "iPhone 16 Pro Max 256GB",
+    "desc": "Brand New • Desert Titanium",
+    "price": 168500,
+    "stock": 9,
+    "image": "https://store.storeimages.cdn-apple.com/4982/as-images.apple.com/is/iphone-16-pro-finish-select-202409-6-7-desert-titanium?wid=5120&hei=2880&fmt=p-jpg&qlt=95"
+  }
+]
